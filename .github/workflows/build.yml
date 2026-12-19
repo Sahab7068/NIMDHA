@@ -1,0 +1,39 @@
+name: Build NIMDHA APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-disabled: true
+
+      - name: Unpack project zip (if uploaded as zip)
+        run: |
+          if [ -f NimdhaAI.zip ]; then unzip -q -o NimdhaAI.zip; fi
+
+      - name: Build debug APK
+        run: |
+          if [ -d NimdhaAI ]; then cd NimdhaAI; fi
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NIMDHA-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            NimdhaAI/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
