@@ -19,23 +19,30 @@ import com.google.android.material.switchmaterial.SwitchMaterial;
 import java.util.Locale;
 
 public class SettingsActivity extends AppCompatActivity {
+    private static final String[] PROVIDERS = {
+            Prefs.PROVIDER_AUTO,
+            Prefs.PROVIDER_FREE,
+            Prefs.PROVIDER_GEMINI,
+            Prefs.PROVIDER_GROQ
+    };
     private static final String[] MODES = {"Friendly", "Professional", "Smart", "Funny", "Learning"};
 
+    private Spinner spProvider, spMode;
     private EditText etKey, etModel;
     private TextView tvKeyStatus, tvSpeedLabel, tvPitchLabel;
     private RadioButton rbHindi, rbEnglish;
-    private Spinner spMode;
     private SeekBar sbSpeed, sbPitch;
     private SwitchMaterial swSpeak, swContinuous;
-    private GeminiClient tester;
+    private AiClient tester;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
-        tester = new GeminiClient();
+        tester = new AiClient();
 
+        spProvider = findViewById(R.id.spProvider);
         etKey = findViewById(R.id.etKey);
         etModel = findViewById(R.id.etModel);
         tvKeyStatus = findViewById(R.id.tvKeyStatus);
@@ -51,14 +58,24 @@ public class SettingsActivity extends AppCompatActivity {
         Button btnTestKey = findViewById(R.id.btnTestKey);
         Button save = findViewById(R.id.btnSave);
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item, MODES);
-        adapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
-        spMode.setAdapter(adapter);
+        ArrayAdapter<String> provAdapter = new ArrayAdapter<>(this, R.layout.spinner_item, PROVIDERS);
+        provAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        spProvider.setAdapter(provAdapter);
+
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this, R.layout.spinner_item, MODES);
+        modeAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        spMode.setAdapter(modeAdapter);
+
+        String savedProv = Prefs.provider(this);
+        for (int i = 0; i < PROVIDERS.length; i++) {
+            if (PROVIDERS[i].equals(savedProv)) spProvider.setSelection(i);
+        }
 
         etKey.setText(Prefs.apiKey(this));
         etModel.setText(Prefs.model(this));
         if ("en-IN".equals(Prefs.lang(this))) rbEnglish.setChecked(true);
         else rbHindi.setChecked(true);
+
         String mode = Prefs.mode(this);
         for (int i = 0; i < MODES.length; i++) {
             if (MODES[i].equals(mode)) spMode.setSelection(i);
@@ -87,8 +104,8 @@ public class SettingsActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.chipFlash).setOnClickListener(v -> etModel.setText("gemini-2.5-flash"));
-        findViewById(R.id.chipPro).setOnClickListener(v -> etModel.setText("gemini-2.5-pro"));
         findViewById(R.id.chipFlash20).setOnClickListener(v -> etModel.setText("gemini-2.0-flash"));
+        findViewById(R.id.chipGroq).setOnClickListener(v -> etModel.setText("llama-3.3-70b-versatile"));
 
         swSpeak.setChecked(Prefs.speak(this));
         swContinuous.setChecked(Prefs.continuous(this));
@@ -97,18 +114,19 @@ public class SettingsActivity extends AppCompatActivity {
             btnTestKey.setEnabled(false);
             tvKeyStatus.setVisibility(View.VISIBLE);
             tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.text_dim));
-            tvKeyStatus.setText("API key check ho rahi hai...");
-            tester.testKey(etKey.getText().toString(), etModel.getText().toString(), new GeminiClient.Callback() {
-                @Override public void onResult(String text) {
+            tvKeyStatus.setText("AI connection check ho raha hai...");
+            String prov = PROVIDERS[spProvider.getSelectedItemPosition()];
+            tester.testKey(prov, etKey.getText().toString(), etModel.getText().toString(), new AiClient.Callback() {
+                @Override public void onResult(String text, String usedProvider) {
                     if (isFinishing() || isDestroyed()) return;
                     btnTestKey.setEnabled(true);
-                    tvKeyStatus.setTextColor(ContextCompat.getColor(SettingsActivity.this, R.color.cyan));
+                    tvKeyStatus.setTextColor(ContextCompat.getColor(SettingsActivity.this, R.color.emerald));
                     tvKeyStatus.setText(text);
                 }
                 @Override public void onError(String message) {
                     if (isFinishing() || isDestroyed()) return;
                     btnTestKey.setEnabled(true);
-                    tvKeyStatus.setTextColor(ContextCompat.getColor(SettingsActivity.this, R.color.violet));
+                    tvKeyStatus.setTextColor(ContextCompat.getColor(SettingsActivity.this, R.color.alert_red));
                     tvKeyStatus.setText(message);
                 }
             });
@@ -118,6 +136,7 @@ public class SettingsActivity extends AppCompatActivity {
             String model = etModel.getText().toString().trim();
             if (model.isEmpty()) model = Prefs.DEFAULT_MODEL;
             Prefs.save(this,
+                    PROVIDERS[spProvider.getSelectedItemPosition()],
                     etKey.getText().toString().trim(),
                     model,
                     rbEnglish.isChecked() ? "en-IN" : "hi-IN",
@@ -126,7 +145,7 @@ public class SettingsActivity extends AppCompatActivity {
                     progressToFactor(sbPitch.getProgress()),
                     swSpeak.isChecked(),
                     swContinuous.isChecked());
-            Toast.makeText(this, "Settings save ho gayi", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "HUD Settings saved", Toast.LENGTH_SHORT).show();
             finish();
         });
     }

@@ -6,5 +6,6 @@
         <item name="android:windowBackground">@color/navy</item>
         <item name="android:statusBarColor">@color/navy</item>
         <item name="android:navigationBarColor">@color/navy</item>
+        <item name="android:textColorPrimary">@color/text_main</item>
     </style>
 </resources>

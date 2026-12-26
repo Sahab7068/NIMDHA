@@ -26,20 +26,18 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
     private static final int REQ_MIC = 101;
-    private static final String KEY_CHAT_IS_USER = "chat_is_user";
-    private static final String KEY_CHAT_TEXTS = "chat_texts";
     private static final String GREETING =
-            "Hello! Main NIMDHA hoon. Bataiye, main aapki kya madad kar sakti hoon?";
+            "Hello! Main NIMDHA HUD AI hoon. Main aapke tasks, memories aur phone actions sab handle kar sakti hoon. Bataiye kya karna hai?";
 
-    private int state = WaveView.IDLE;
+    private int state = HudCoreView.IDLE;
 
     private ImageView avatar;
-    private WaveView wave;
-    private TextView status, netStatus, keyBanner;
+    private HudCoreView hudCore;
+    private TextView status, netStatus;
     private LinearLayout chatList;
     private ScrollView chatScroll;
     private EditText input;
@@ -47,12 +45,9 @@ public class MainActivity extends AppCompatActivity {
 
     private Speaker speaker;
     private SpeechInput speech;
-    private GeminiClient gemini;
+    private AiClient ai;
     private CommandHandler commands;
     private ObjectAnimator pulse;
-
-    private final ArrayList<Boolean> chatIsUser = new ArrayList<>();
-    private final ArrayList<String> chatTexts = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,36 +55,37 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         avatar = findViewById(R.id.avatar);
-        wave = findViewById(R.id.wave);
+        hudCore = findViewById(R.id.hudCore);
         status = findViewById(R.id.status);
         netStatus = findViewById(R.id.netStatus);
-        keyBanner = findViewById(R.id.keyBanner);
         chatList = findViewById(R.id.chatList);
         chatScroll = findViewById(R.id.chatScroll);
         input = findViewById(R.id.input);
         btnMic = findViewById(R.id.btnMic);
         ImageButton btnSend = findViewById(R.id.btnSend);
+        ImageButton btnTasks = findViewById(R.id.btnTasks);
         ImageButton btnClear = findViewById(R.id.btnClear);
         ImageButton btnSettings = findViewById(R.id.btnSettings);
 
         speaker = new Speaker(this);
         speech = new SpeechInput(this);
-        gemini = new GeminiClient();
+        ai = new AiClient();
         commands = new CommandHandler(this);
 
         pulse = ObjectAnimator.ofPropertyValuesHolder(avatar,
-                PropertyValuesHolder.ofFloat("scaleX", 1f, 1.04f),
-                PropertyValuesHolder.ofFloat("scaleY", 1f, 1.04f));
-        pulse.setDuration(800);
+                PropertyValuesHolder.ofFloat("scaleX", 1f, 1.05f),
+                PropertyValuesHolder.ofFloat("scaleY", 1f, 1.05f));
+        pulse.setDuration(750);
         pulse.setRepeatCount(ObjectAnimator.INFINITE);
         pulse.setRepeatMode(ObjectAnimator.REVERSE);
 
         btnMic.setOnClickListener(v -> onMic());
         btnSend.setOnClickListener(v -> sendTyped());
+        btnTasks.setOnClickListener(v -> startActivity(new Intent(this, MemoryActivity.class)));
         btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        keyBanner.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         btnClear.setOnClickListener(v -> clearChat());
 
+        findViewById(R.id.chipTasks).setOnClickListener(v -> startActivity(new Intent(this, MemoryActivity.class)));
         findViewById(R.id.chipTime).setOnClickListener(v -> handleUser("Time kya hua hai?"));
         findViewById(R.id.chipBattery).setOnClickListener(v -> handleUser("Battery status"));
         findViewById(R.id.chipTorch).setOnClickListener(v -> handleUser("Torch"));
@@ -103,42 +99,30 @@ public class MainActivity extends AppCompatActivity {
             return false;
         });
 
-        setState(WaveView.IDLE);
-
-        if (savedInstanceState != null) {
-            ArrayList<String> savedTexts = savedInstanceState.getStringArrayList(KEY_CHAT_TEXTS);
-            boolean[] savedUsers = savedInstanceState.getBooleanArray(KEY_CHAT_IS_USER);
-            if (savedTexts != null && savedUsers != null && savedTexts.size() == savedUsers.length) {
-                for (int i = 0; i < savedTexts.size(); i++) {
-                    addBubble(savedUsers[i], savedTexts.get(i));
-                }
-                return;
-            }
-        }
-
-        addBubble(false, GREETING);
-        if (Prefs.speak(this)) {
-            speaker.speak(GREETING, null);
-        }
+        setState(HudCoreView.IDLE);
+        loadPersistedChat(savedInstanceState == null);
     }
 
-    @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        super.onSaveInstanceState(outState);
-        boolean[] users = new boolean[chatIsUser.size()];
-        for (int i = 0; i < chatIsUser.size(); i++) {
-            users[i] = chatIsUser.get(i);
+    private void loadPersistedChat(boolean speakGreetingIfNew) {
+        chatList.removeAllViews();
+        List<MemoryStore.ChatEntry> saved = MemoryStore.getChat(this);
+        if (saved.isEmpty()) {
+            addBubble(false, GREETING, false);
+            if (speakGreetingIfNew && Prefs.speak(this)) {
+                speaker.speak(GREETING, null);
+            }
+        } else {
+            for (MemoryStore.ChatEntry entry : saved) {
+                addBubble(entry.isUser, entry.text, false);
+            }
         }
-        outState.putBooleanArray(KEY_CHAT_IS_USER, users);
-        outState.putStringArrayList(KEY_CHAT_TEXTS, chatTexts);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         speaker.refresh();
-        updateNetStatus();
-        keyBanner.setVisibility(Prefs.hasApiKey(this) ? View.GONE : View.VISIBLE);
+        updateTelemetry();
     }
 
     @Override
@@ -146,8 +130,8 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         speech.destroy();
         speaker.stop();
-        if (state != WaveView.THINKING) {
-            setState(WaveView.IDLE);
+        if (state != HudCoreView.THINKING) {
+            setState(HudCoreView.IDLE);
         }
     }
 
@@ -156,18 +140,16 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
         speech.destroy();
         speaker.shutdown();
-        gemini.shutdown();
+        ai.shutdown();
     }
 
     private void clearChat() {
         speaker.stop();
+        MemoryStore.clearChat(this);
         chatList.removeAllViews();
-        chatIsUser.clear();
-        chatTexts.clear();
-        gemini.clear();
-        addBubble(false, GREETING);
-        setState(WaveView.IDLE);
-        Toast.makeText(this, "Chat clear kar di", Toast.LENGTH_SHORT).show();
+        addBubble(false, GREETING, false);
+        setState(HudCoreView.IDLE);
+        Toast.makeText(this, "Chat history clear kar di (Tasks & Memories safe hain)", Toast.LENGTH_SHORT).show();
     }
 
     // ---------- Input handling ----------
@@ -180,17 +162,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void onMic() {
-        if (state == WaveView.SPEAKING) {
+        if (state == HudCoreView.SPEAKING) {
             speaker.stop();
-            setState(WaveView.IDLE);
+            setState(HudCoreView.IDLE);
             return;
         }
-        if (state == WaveView.LISTENING) {
+        if (state == HudCoreView.LISTENING) {
             speech.stop();
             return;
         }
-        if (state == WaveView.THINKING) {
-            Toast.makeText(this, "Jawab aa raha hai, thoda intezaar karein...", Toast.LENGTH_SHORT).show();
+        if (state == HudCoreView.THINKING) {
+            Toast.makeText(this, "Processing...", Toast.LENGTH_SHORT).show();
             return;
         }
         startListening();
@@ -207,21 +189,21 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         speaker.stop();
-        setState(WaveView.LISTENING);
+        setState(HudCoreView.LISTENING);
         speech.start(Prefs.lang(this), new SpeechInput.Listener() {
             @Override public void onPartial(String text) {
-                status.setText(text);
+                status.setText("> " + text);
             }
             @Override public void onFinal(String text) {
-                setState(WaveView.IDLE);
+                setState(HudCoreView.IDLE);
                 handleUser(text);
             }
             @Override public void onError(String message, boolean noMatch) {
-                setState(WaveView.IDLE);
-                status.setText(message);
+                setState(HudCoreView.IDLE);
+                status.setText("[ " + message + " ]");
             }
             @Override public void onLevel(float level) {
-                wave.setLevel(level);
+                hudCore.setLevel(level);
             }
         });
     }
@@ -240,50 +222,53 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Conversation ----------
+    // ---------- Conversation & Action Execution ----------
 
     private void handleUser(String text) {
-        if (state == WaveView.THINKING) {
+        if (state == HudCoreView.THINKING) {
             Toast.makeText(this, "Pichhle sawal ka jawab aa raha hai...", Toast.LENGTH_SHORT).show();
             return;
         }
-        addBubble(true, text);
+        addBubble(true, text, true);
 
         String local = commands.tryHandle(text);
         if (local != null) {
+            updateTelemetry();
             reply(local);
             return;
         }
-        if (!Prefs.hasApiKey(this)) {
-            reply("Pehle Settings mein apni Gemini API key daalein, phir main baat kar paungi.");
-            return;
-        }
-        updateNetStatus();
-        setState(WaveView.THINKING);
-        gemini.ask(this, text, new GeminiClient.Callback() {
-            @Override public void onResult(String t) {
-                if (!isFinishing() && !isDestroyed()) reply(t);
+
+        updateTelemetry();
+        setState(HudCoreView.THINKING);
+        ai.ask(this, text, new AiClient.Callback() {
+            @Override public void onResult(String rawReply, String usedProvider) {
+                if (isFinishing() || isDestroyed()) return;
+                String cleanReply = commands.executeAiAction(rawReply);
+                if (cleanReply.isEmpty()) cleanReply = "Task execute kar diya hai.";
+                updateTelemetry();
+                reply(cleanReply);
             }
             @Override public void onError(String message) {
-                if (!isFinishing() && !isDestroyed()) reply(message);
+                if (isFinishing() || isDestroyed()) return;
+                reply(message);
             }
         });
     }
 
     private void reply(String text) {
-        addBubble(false, text);
+        addBubble(false, text, true);
         if (Prefs.speak(this)) {
-            setState(WaveView.SPEAKING);
+            setState(HudCoreView.SPEAKING);
             speaker.speak(text, new Speaker.Listener() {
                 @Override public void onStart() { }
                 @Override public void onDone() {
                     if (isFinishing() || isDestroyed()) return;
-                    setState(WaveView.IDLE);
+                    setState(HudCoreView.IDLE);
                     if (Prefs.continuous(MainActivity.this)) startListening();
                 }
             });
         } else {
-            setState(WaveView.IDLE);
+            setState(HudCoreView.IDLE);
         }
     }
 
@@ -291,25 +276,25 @@ public class MainActivity extends AppCompatActivity {
 
     private void setState(int s) {
         state = s;
-        wave.setState(s);
+        hudCore.setState(s);
         switch (s) {
-            case WaveView.LISTENING:
-                status.setText("Sun rahi hoon...");
+            case HudCoreView.LISTENING:
+                status.setText("[ LISTENING // BOLIYE... ]");
                 btnMic.setAlpha(1.0f);
                 break;
-            case WaveView.THINKING:
-                status.setText("Soch rahi hoon...");
+            case HudCoreView.THINKING:
+                status.setText("[ PROCESSING // AI CORE ACTIVE ]");
                 btnMic.setAlpha(0.55f);
                 break;
-            case WaveView.SPEAKING:
-                status.setText("Bol rahi hoon... (rokne ke liye mic dabaiye)");
+            case HudCoreView.SPEAKING:
+                status.setText("[ SPEAKING // TAP MIC TO STOP ]");
                 btnMic.setAlpha(1.0f);
                 break;
             default:
-                status.setText("Mic dabaiye aur boliye");
+                status.setText("[ CORE READY // TAP MIC OR TYPE ]");
                 btnMic.setAlpha(1.0f);
         }
-        if (s == WaveView.IDLE) {
+        if (s == HudCoreView.IDLE) {
             pulse.cancel();
             avatar.setScaleX(1f);
             avatar.setScaleY(1f);
@@ -318,14 +303,14 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void addBubble(boolean user, String text) {
-        chatIsUser.add(user);
-        chatTexts.add(text);
-
+    private void addBubble(boolean user, String text, boolean persist) {
+        if (persist) {
+            MemoryStore.appendChat(this, user, text);
+        }
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextColor(ContextCompat.getColor(this, R.color.text_main));
-        tv.setTextSize(15f);
+        tv.setTextSize(14.5f);
         tv.setBackgroundResource(user ? R.drawable.bubble_user : R.drawable.bubble_ai);
         int pad = (int) (10 * getResources().getDisplayMetrics().density);
         tv.setPadding(pad + 4, pad, pad + 4, pad);
@@ -335,13 +320,13 @@ public class MainActivity extends AppCompatActivity {
         lp.gravity = user ? Gravity.END : Gravity.START;
         lp.topMargin = pad / 2;
         lp.bottomMargin = pad / 2;
-        int side = (int) (48 * getResources().getDisplayMetrics().density);
+        int side = (int) (42 * getResources().getDisplayMetrics().density);
         if (user) lp.leftMargin = side; else lp.rightMargin = side;
         chatList.addView(tv, lp);
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
-    private void updateNetStatus() {
+    private void updateTelemetry() {
         boolean online = false;
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -354,7 +339,12 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
-        netStatus.setText(online ? "● Online" : "● Offline (basic commands hi chalenge)");
-        netStatus.setTextColor(ContextCompat.getColor(this, online ? R.color.cyan : R.color.violet));
+        int bat = commands.getBatteryPercent();
+        int tasks = MemoryStore.pendingTaskCount(this);
+        int mems = MemoryStore.getMemories(this).size();
+        String netLabel = online ? "ONLINE" : "OFFLINE";
+        String batLabel = bat >= 0 ? (bat + "%") : "--";
+        netStatus.setText("SYS: " + netLabel + " | BAT: " + batLabel + " | T:" + tasks + " M:" + mems);
+        netStatus.setTextColor(ContextCompat.getColor(this, online ? R.color.emerald : R.color.alert_red));
     }
 }

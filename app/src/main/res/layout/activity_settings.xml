@@ -13,16 +13,31 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Settings"
+            android:fontFamily="monospace"
+            android:text="[ HUD // SYSTEM SETTINGS ]"
             android:textColor="@color/cyan"
-            android:textSize="22sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="Gemini API key (aistudio.google.com se free milti hai)"
+            android:layout_marginTop="16dp"
+            android:text="AI Engine Provider (Auto mode bina API key ke bhi chalta hai)"
+            android:textColor="@color/text_main" />
+
+        <Spinner
+            android:id="@+id/spProvider"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_hud_panel" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="API Key (Optional in Auto/Free mode; Gemini ya Groq key)"
             android:textColor="@color/text_main" />
 
         <LinearLayout
@@ -37,8 +52,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="API key yahan paste karein"
+                android:background="@drawable/bg_hud_panel"
+                android:hint="Optional API key..."
                 android:inputType="textPassword"
+                android:padding="10dp"
                 android:textColor="@color/text_main"
                 android:textColorHint="@color/text_dim" />
 
@@ -63,15 +80,18 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Gemini model"
+            android:text="AI Model"
             android:textColor="@color/text_main" />
 
         <EditText
             android:id="@+id/etModel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_hud_panel"
             android:hint="gemini-2.5-flash"
             android:inputType="text"
+            android:padding="10dp"
             android:textColor="@color/text_main"
             android:textColorHint="@color/text_dim" />
 
@@ -85,27 +105,13 @@
                 android:id="@+id/chipFlash"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
+                android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_chip"
-                android:paddingLeft="10dp"
+                android:paddingLeft="8dp"
                 android:paddingTop="5dp"
-                android:paddingRight="10dp"
+                android:paddingRight="8dp"
                 android:paddingBottom="5dp"
                 android:text="gemini-2.5-flash"
-                android:textColor="@color/cyan"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/chipPro"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/bg_chip"
-                android:paddingLeft="10dp"
-                android:paddingTop="5dp"
-                android:paddingRight="10dp"
-                android:paddingBottom="5dp"
-                android:text="gemini-2.5-pro"
                 android:textColor="@color/cyan"
                 android:textSize="11sp" />
 
@@ -113,12 +119,26 @@
                 android:id="@+id/chipFlash20"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_chip"
-                android:paddingLeft="10dp"
+                android:paddingLeft="8dp"
                 android:paddingTop="5dp"
-                android:paddingRight="10dp"
+                android:paddingRight="8dp"
                 android:paddingBottom="5dp"
                 android:text="gemini-2.0-flash"
+                android:textColor="@color/cyan"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/chipGroq"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_chip"
+                android:paddingLeft="8dp"
+                android:paddingTop="5dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="5dp"
+                android:text="llama-3.3-70b-versatile"
                 android:textColor="@color/cyan"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -164,7 +184,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:background="@drawable/bg_input" />
+            android:background="@drawable/bg_hud_panel" />
 
         <TextView
             android:id="@+id/tvSpeedLabel"
@@ -215,6 +235,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Save" />
+            android:text="Save Settings" />
     </LinearLayout>
 </ScrollView>
