@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Nimdha" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/cyan</item>
+        <item name="colorSecondary">@color/violet</item>
+        <item name="android:windowBackground">@color/navy</item>
+        <item name="android:statusBarColor">@color/navy</item>
+        <item name="android:navigationBarColor">@color/navy</item>
+    </style>
+</resources>
